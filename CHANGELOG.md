@@ -4,6 +4,23 @@ All notable changes to IsAI are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Content-rule validation no longer rejects valid results over ordinary domain
+  vocabulary. A percentage near "human" ("more than 90% of human clinical
+  infections"), a bare "undetectable" ("undetectable serum IgA"), and the
+  mandatory `limitations_note` disclaiming that the text was "written by a human
+  or an AI" were all being read as authorship claims or evasion advice.
+- The GUI document pane shows every paragraph that has text again. Documents
+  that style no headings previously lost all section titles, table cells, and
+  captions from the pane. Review scope and `--min-words` are unchanged.
+
+### Added
+- `isai review --retry-errors`: retry previously errored paragraphs in place
+  instead of restarting the whole job. Resets those tasks to pending, reopens a
+  completed job, and rebuilds the report from the journal.
+
 ## [0.1.0] — 2026-07-14
 
 Initial release.

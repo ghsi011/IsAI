@@ -146,6 +146,7 @@ def prepare_job(
     output_report: Path,
     config: ReviewConfig,
     resume_mode: ResumeMode = ResumeMode.AUTO,
+    retry_errors: bool = False,
 ) -> PreparedJob:
     """Validate, extract, and create or resume the journal + report pair."""
     paths = JobPaths(output_report)
@@ -170,8 +171,17 @@ def prepare_job(
         journal = Journal.open(paths.journal)
         _verify_resume_safe(journal, src_hash, extraction.extraction_fingerprint, config)
         _verify_elements_match(journal, extraction.elements)
+        roles = [TaskRole.PRIMARY]
+        if config.provider_mode is ProviderMode.CONSENSUS:
+            roles.append(TaskRole.SECOND_OPINION)
+        reset_count = journal.reset_errors_to_pending(roles) if retry_errors else 0
+        if reset_count:
+            # A completed job would short-circuit the run loop, and the report
+            # still holds the stale "Review error" sections for those paragraphs;
+            # rebuild it from the journal so the retried sections land cleanly.
+            journal.set_status(JobStatus.IN_PROGRESS)
         report = ReportWriter(paths.report)
-        if resume_mode is ResumeMode.FORCE_NEW_REPORT or not paths.report.is_file():
+        if reset_count or resume_mode is ResumeMode.FORCE_NEW_REPORT or not paths.report.is_file():
             paths.report.unlink(missing_ok=True)
             _write_report_from_journal(journal, report, include_summary=False)
         reconcile(journal, report)

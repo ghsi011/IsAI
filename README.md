@@ -154,7 +154,7 @@ Selected options (see `isai review --help` for all): `--min-words` (default
 `--claude-effort`, `--codex-model`, `--primary-provider`,
 `--second-opinion-provider`, `--fallback-provider`,
 `--start-paragraph/--end-paragraph/--max-paragraphs`, `--restart`,
-`--force-new-report`, `--debug`, `--verbose`.
+`--force-new-report`, `--retry-errors`, `--debug`, `--verbose`.
 
 ### Stop, resume, usage limits
 
@@ -164,6 +164,15 @@ When your subscription's usage window is exhausted, the job **pauses cleanly**
 and it resumes from the first incomplete paragraph with zero duplicates. Resume
 refuses to run if the source document, extraction settings, or review
 configuration changed (use `--restart` to start over).
+
+A paragraph that *errors* — a rate limit, a provider blip, output that fails
+validation twice — is recorded and the run continues to the next paragraph. A
+plain resume will **not** retry it: errors are terminal by default. Add
+`--retry-errors` to retry exactly those paragraphs in place (the report is
+rebuilt from the journal, so their "Review error" sections are replaced by the
+new results). Note that a sustained rate limit can therefore burn through many
+paragraphs in one run; `--retry-errors` is how you recover them without a
+`--restart`.
 
 ### How results are worded (and why)
 

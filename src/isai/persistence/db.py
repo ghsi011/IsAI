@@ -449,6 +449,27 @@ class Journal:
                 ),
             )
 
+    def reset_errors_to_pending(self, roles: list[TaskRole]) -> int:
+        """Make previously errored tasks eligible for work again.
+
+        Per-paragraph errors are terminal by default: ``next_pending_any`` only
+        returns PENDING/ACTIVE, so a transient failure (rate limit, provider
+        blip) would otherwise consume the paragraph for the life of the journal
+        and force a full ``--restart``. This clears the error fields and the
+        stale Markdown flag so a resume re-runs exactly those paragraphs.
+
+        Returns the number of tasks reset.
+        """
+        placeholders = ",".join("?" for _ in roles)
+        with self.transaction() as cur:
+            cur.execute(
+                "UPDATE task SET status = ?, error_category = NULL, error_message = NULL,"  # noqa: S608
+                " finished_at = NULL, markdown_written = 0"
+                f" WHERE status = ? AND role IN ({placeholders})",
+                [TaskStatus.PENDING.value, TaskStatus.ERROR.value, *(r.value for r in roles)],
+            )
+            return int(cur.rowcount)
+
     def mark_skipped(self, element_id: str, role: TaskRole) -> None:
         with self.transaction() as cur:
             cur.execute(

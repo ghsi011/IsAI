@@ -91,6 +91,60 @@ def test_permitted_register_not_flagged() -> None:
     assert validate(result) == []
 
 
+def test_clinical_prevalence_percentage_not_flagged() -> None:
+    """A percentage next to "human" is prevalence prose, not a probability claim."""
+    result = make_result(
+        summary=(
+            "The paragraph gives a quantified prevalence figure (more than 90% of human "
+            "clinical infections) and names the responsible species."
+        )
+    )
+    assert validate(result) == []
+
+
+def test_clinical_undetectable_not_flagged() -> None:
+    """ "undetectable" is clinical vocabulary; only detector-aimed use is evasion."""
+    result = make_result(
+        summary=(
+            "The paragraph notes undetectable serum IgA in CVID patients and undetectable "
+            "DNAemia despite localized tissue-invasive disease."
+        )
+    )
+    assert validate(result) == []
+
+
+def test_make_it_undetectable_still_rejected() -> None:
+    result = make_result(manual_checks=["Reword the opening to make it undetectable."])
+    assert IssueCode.EVASION_ADVICE in codes(validate(result))
+
+
+def test_required_limitations_disclaimer_not_flagged() -> None:
+    """The mandatory note must be able to say authorship cannot be determined."""
+    result = make_result(
+        limitations_note=(
+            "This is a stylistic screen only. It cannot determine whether the text was "
+            "written by a human or an AI, and cannot confirm authorship."
+        )
+    )
+    assert validate(result) == []
+
+
+def test_claim_after_disclaimer_still_rejected() -> None:
+    """A denial in one sentence must not excuse a claim in another."""
+    result = make_result(
+        summary=(
+            "Authorship cannot be determined from style alone. "
+            "This paragraph was clearly written by ChatGPT."
+        )
+    )
+    assert IssueCode.AUTHORSHIP_CLAIM in codes(validate(result))
+
+
+def test_domain_produced_by_human_not_flagged() -> None:
+    result = make_result(summary="The toxins described are produced by human gut flora.")
+    assert validate(result) == []
+
+
 def test_evasion_advice_rejected() -> None:
     result = make_result(
         revision_suggestions=[
