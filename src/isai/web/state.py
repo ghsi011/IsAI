@@ -60,9 +60,12 @@ def job_state(journal: Journal, *, running: bool) -> dict[str, Any]:
     meta = journal.meta()
     elements = journal.elements()
     primaries = {t.element_id: t for t in journal.tasks(TaskRole.PRIMARY)}
-    # Front matter, names, and list stubs below the word threshold are neither
-    # reviewed nor displayed; headings stay as document structure. Reviewable
-    # paragraphs are renumbered 1..N so the first substantive one is ¶1.
+    # Display is independent of review scope: the document pane shows every
+    # paragraph that has text, so the document reads continuously, while only
+    # paragraphs at or above the word threshold are reviewed and numbered 1..N.
+    # (Documents that style no headings would otherwise lose all their section
+    # titles, table cells, and captions from the pane, leaving visible holes.)
+    # Truly empty paragraphs stay out: they are spacing, not content.
     from isai.pipeline import review_number_map, reviewable_element  # noqa: PLC0415
 
     min_words = ReviewConfig.model_validate_json(meta.config_json).min_words
@@ -70,7 +73,7 @@ def job_state(journal: Journal, *, running: bool) -> dict[str, Any]:
     cards = [
         element_card(e, primaries[e.element_id], numbers.get(e.element_id))
         for e in elements
-        if e.is_heading or reviewable_element(e, min_words)
+        if e.is_heading or e.normalized_text or reviewable_element(e, min_words)
     ]
     return {
         "job": {

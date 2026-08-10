@@ -134,7 +134,9 @@ function renderCard(card, detail) {
     text.textContent = detail.element.text;
   } else {
     text.textContent = "";
-    if (card.status !== "skipped" || card.is_heading) loadDetail(card.element_id);
+    // Unreviewed paragraphs (section titles, table cells, captions) are shown as
+    // document context, so they need their text too — not just the reviewed ones.
+    loadDetail(card.element_id);
   }
   div.appendChild(text);
 

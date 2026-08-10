@@ -152,6 +152,22 @@ def test_upload_rejects_bad_provider(client: TestClient, tmp_path: Path) -> None
     assert res.status_code == 400
 
 
+def test_sub_threshold_paragraphs_still_shown(client: TestClient, tmp_path: Path) -> None:
+    """Display is independent of review scope: text below --min-words is a card.
+
+    Documents that style no headings would otherwise lose section titles, table
+    cells, and captions from the document pane, leaving visible holes.
+    """
+    res = upload(client, tmp_path, min_words="10000")  # nothing is reviewable
+    assert res.status_code == 201
+    job_id = res.json()["job_id"]
+    state = wait_for_status(client, job_id, "completed")
+    cards = state["elements"]
+    assert cards, "paragraphs are shown even when none are reviewable"
+    assert all(c["review_number"] is None for c in cards), "unreviewed cards carry no ¶ number"
+    assert all(c["word_count"] > 0 for c in cards), "blank spacing paragraphs stay out"
+
+
 def test_no_arbitrary_path_access(client: TestClient) -> None:
     """Path traversal through job/element ids must not reach the filesystem."""
     res = client.get("/api/jobs/..%5C..%5Csecrets/state")
