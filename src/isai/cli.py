@@ -75,6 +75,7 @@ def review(
     resume: Annotated[bool | None, typer.Option("--resume/--no-resume")] = None,
     restart: Annotated[bool, typer.Option("--restart")] = False,
     force_new_report: Annotated[bool, typer.Option("--force-new-report")] = False,
+    retry_errors: Annotated[bool, typer.Option("--retry-errors")] = False,
     allow_api_billed_auth: Annotated[bool, typer.Option("--allow-api-billed-auth")] = False,
     start_paragraph: Annotated[int | None, typer.Option(min=1)] = None,
     end_paragraph: Annotated[int | None, typer.Option(min=1)] = None,
@@ -136,7 +137,11 @@ def review(
 
     try:
         prepared = prepare_job(
-            input_docx, output, config, _resolve_resume_mode(resume, restart, force_new_report)
+            input_docx,
+            output,
+            config,
+            _resolve_resume_mode(resume, restart, force_new_report),
+            retry_errors=retry_errors,
         )
         if prepared.resumed:
             progress = prepared.journal.progress()
