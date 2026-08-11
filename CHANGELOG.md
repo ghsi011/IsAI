@@ -7,6 +7,10 @@ All notable changes to IsAI are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- Packaging check unblocked: `twine` is now `>=7.0`. `hatchling` 1.32 emits
+  `Metadata-Version: 2.5`, which `twine` 6.x rejects, so `twine check` failed on
+  the wheel the build had just produced. The build backend is resolved outside
+  the lockfile, so this began failing without any change to the project.
 - The GUI no longer returns HTTP 500 when a job's state is requested in the
   moment between the journal file being created and its schema being committed.
   That window is invisible on a fast machine and reliably hit on a loaded one;
