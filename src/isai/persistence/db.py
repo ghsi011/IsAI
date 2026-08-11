@@ -449,6 +449,27 @@ class Journal:
                 ),
             )
 
+    @staticmethod
+    def schema_version_of(path: Path) -> int:
+        """``user_version`` of a journal file, or 0 if it is not initialised yet.
+
+        ``create`` opens the connection (which creates the file) before the
+        transaction that installs the schema commits, so a reader can briefly
+        see an existing file with no schema. 0 means "not ready", never
+        "unsupported": callers must not treat it as a corrupt journal.
+        """
+        try:
+            conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        except sqlite3.Error:
+            return 0
+        try:
+            row = conn.execute("PRAGMA user_version").fetchone()
+            return int(row[0]) if row else 0
+        except sqlite3.Error:
+            return 0
+        finally:
+            conn.close()
+
     def reset_errors_to_pending(self, roles: list[TaskRole]) -> int:
         """Make previously errored tasks eligible for work again.
 

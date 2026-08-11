@@ -250,6 +250,13 @@ class JobManager:
         job = self.get(job_id)
         if not job.journal_path.is_file():
             return None
+        # The file appears when the creating connection opens, but the schema
+        # lands with that transaction's commit. A request arriving in between
+        # must read as "not ready yet" (callers handle None) rather than raising
+        # a database error, which the web layer would surface as a 500. A
+        # genuinely unsupported non-zero version still raises from open().
+        if Journal.schema_version_of(job.journal_path) == 0:
+            return None
         return Journal.open(job.journal_path)
 
     def summary(self, job_id: str) -> dict[str, object]:

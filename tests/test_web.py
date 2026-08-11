@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -14,6 +15,7 @@ from docx import Document
 from fastapi.testclient import TestClient
 from scripts.generate_docx_fixtures import build_thesis
 
+from isai.persistence.db import Journal
 from isai.web.jobs import JobManager, sanitize_filename
 from isai.web.server import create_app
 from tests.conftest import mock_prefix
@@ -52,6 +54,14 @@ def upload(
     )
 
 
+#: Statuses the worker thread stops running after. Reaching one of these in the
+#: journal is not the same as the thread having exited: the runner commits the
+#: status, *then* writes the summary, then returns. Endpoints that guard on
+#: ``job.running`` (rebuild, resume, restart) reject requests in that window, so
+#: waiting on status alone is a race that only shows up on a loaded runner.
+_TERMINAL_STATUSES = frozenset({"completed", "failed", "paused"})
+
+
 def wait_for_status(
     client: TestClient, job_id: str, wanted: str, timeout: float = 90.0
 ) -> dict[str, Any]:
@@ -59,9 +69,11 @@ def wait_for_status(
     last: dict[str, Any] = {}
     while time.monotonic() < deadline:
         res = client.get(f"/api/jobs/{job_id}/state")
-        assert res.status_code == 200
+        assert res.status_code == 200, res.text
         last = res.json()
-        if last["job"]["status"] == wanted:
+        if last["job"]["status"] == wanted and not (
+            wanted in _TERMINAL_STATUSES and last["job"]["running"]
+        ):
             return last
         time.sleep(0.3)
     pytest.fail(f"job never reached {wanted}; last={last.get('job')}")
@@ -166,6 +178,44 @@ def test_sub_threshold_paragraphs_still_shown(client: TestClient, tmp_path: Path
     assert cards, "paragraphs are shown even when none are reviewable"
     assert all(c["review_number"] is None for c in cards), "unreviewed cards carry no ¶ number"
     assert all(c["word_count"] > 0 for c in cards), "blank spacing paragraphs stay out"
+
+
+def test_state_while_journal_is_being_created(client: TestClient, tmp_path: Path) -> None:
+    """A journal file that exists but has no schema yet must not 500.
+
+    ``Journal.create`` opens the connection (creating the file) before the
+    transaction installing the schema commits. A ``/state`` poll landing in that
+    window used to raise a database error, which the web layer surfaced as a
+    500 — rare locally, reliably hit on a loaded CI runner.
+    """
+    res = upload(client, tmp_path)
+    job_id = res.json()["job_id"]
+    journal = tmp_path / "appdata" / "jobs" / job_id / "report.sqlite3"
+
+    wait_for_status(client, job_id, "completed")
+    assert journal.is_file(), "journal is where the client fixture's JobManager put it"
+    # Recreate the mid-creation state: an existing file with user_version 0.
+    journal.unlink()
+    sqlite3.connect(journal).close()
+    assert Journal.schema_version_of(journal) == 0
+
+    state = client.get(f"/api/jobs/{job_id}/state")
+    assert state.status_code == 200, state.text
+    assert state.json()["elements"] == [], "reports as not-ready, not as an error"
+
+
+def test_wait_for_status_requires_worker_to_exit(client: TestClient, tmp_path: Path) -> None:
+    """Reaching a terminal status must also mean the worker thread has exited.
+
+    The runner commits the status, then writes the summary, then returns, so
+    ``job.running`` stays true briefly afterwards and ``running``-guarded
+    endpoints reject requests in that window.
+    """
+    res = upload(client, tmp_path)
+    job_id = res.json()["job_id"]
+    state = wait_for_status(client, job_id, "completed")
+    assert state["job"]["running"] is False
+    assert client.post(f"/api/jobs/{job_id}/rebuild").status_code == 200
 
 
 def test_no_arbitrary_path_access(client: TestClient) -> None:
