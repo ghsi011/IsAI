@@ -7,6 +7,10 @@ All notable changes to IsAI are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- The GUI no longer returns HTTP 500 when a job's state is requested in the
+  moment between the journal file being created and its schema being committed.
+  That window is invisible on a fast machine and reliably hit on a loaded one;
+  it now reports the job as not-ready-yet, which the page already handles.
 - Content-rule validation no longer rejects valid results over ordinary domain
   vocabulary. A percentage near "human" ("more than 90% of human clinical
   infections"), a bare "undetectable" ("undetectable serum IgA"), and the
